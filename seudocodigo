@@ -1,0 +1,70 @@
+INICIO
+
+Configurar Arduino Uno
+
+Configurar:
+  MQ-135 como entrada analógica A0
+  DHT22 como sensor digital D2
+  LED verdes como salidas
+  LED rojos como salidas
+  Buzzer como salida
+  LCD mediante comunicación I2C
+  Monitor serial mediante UART
+
+Establecer los rangos de referencia:
+  Temperatura: 18 °C a 30 °C
+  Humedad: 30 % a 50 % como rango ideal
+  Gases: umbral definido mediante calibración del MQ-135
+
+REPETIR CONTINUAMENTE:
+
+  Leer el valor analógico del MQ-135
+  Leer temperatura del DHT22
+  Leer humedad del DHT22
+
+  Filtrar las lecturas del MQ-135
+  Comprobar que los datos del DHT22 sean válidos
+
+  Evaluar gases:
+    Si la lectura supera el umbral calibrado:
+       Registrar condición de alerta
+       Encender LED rojo de gases
+       Apagar LED verde de gases
+    Si no:
+       Encender LED verde de gases
+       Apagar LED rojo de gases
+
+  Evaluar temperatura:
+    Si temperatura es menor de 18 °C
+       O mayor de 30 °C:
+       Registrar condición de alerta
+       Encender LED rojo de temperatura
+       Apagar LED verde de temperatura
+    Si no:
+       Encender LED verde de temperatura
+       Apagar LED rojo de temperatura
+
+  Evaluar humedad:
+    Si humedad es menor de 30 %
+       O mayor de 60 %:
+       Registrar condición de alerta
+       Encender LED rojo de humedad
+       Apagar LED verde de humedad
+    Si no:
+       Encender LED verde de humedad
+       Apagar LED rojo de humedad
+
+  Si alguna variable permanece en alerta
+  durante varias lecturas consecutivas:
+       Activar buzzer
+       Mostrar mensaje de alerta en LCD
+  Si ninguna variable está en alerta:
+       Apagar buzzer
+       Mostrar mensaje de ambiente normal
+
+  Mostrar las mediciones en LCD
+  Enviar los datos al monitor serial
+
+ESPERAR el siguiente ciclo de lectura
+
+FIN
