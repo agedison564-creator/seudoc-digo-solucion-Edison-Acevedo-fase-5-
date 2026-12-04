@@ -1,0 +1,524 @@
+
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+#include <DHT.h>
+
+// ======================================
+// 1. CONFIGURACION LCD1602 I2C
+// ======================================
+
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+// ======================================
+// 2. CONFIGURACION DE SENSORES
+// ======================================
+
+#define PIN_GAS A0
+#define PIN_DHT 2
+#define TIPO_DHT DHT22
+
+DHT dht(PIN_DHT, TIPO_DHT);
+
+// ======================================
+// 3. PINES LED Y BUZZER
+// ======================================
+
+// Gases
+const int verdeGas = 3;
+const int rojoGas = 4;
+
+// Temperatura
+const int verdeTemp = 5;
+const int rojoTemp = 6;
+
+// Humedad
+const int verdeHum = 7;
+const int rojoHum = 8;
+
+// Alarma sonora
+const int buzzer = 9;
+
+// ======================================
+// 4. UMBRALES DE REFERENCIA
+// ======================================
+
+// MQ-2
+const int umbralGas = 500;
+const int recuperacionGas = 450;
+
+// Temperatura
+const float tempMin = 20.0;
+const float tempMax = 26.0;
+
+const float recuperacionTempMin = 20.5;
+const float recuperacionTempMax = 25.5;
+
+// Humedad
+const float humMin = 30.0;
+const float humMax = 60.0;
+
+const float recuperacionHumMin = 32.0;
+const float recuperacionHumMax = 58.0;
+
+// ======================================
+// 5. VARIABLES DE MEDICION
+// ======================================
+
+int lecturaGas = 0;
+
+float temperatura = 0.0;
+float humedad = 0.0;
+
+bool alertaGas = false;
+bool alertaTemp = false;
+bool alertaHum = false;
+
+bool sensorDHTValido = false;
+
+// ======================================
+// 6. CONTADORES DE ALERTA
+// ======================================
+
+// Activacion
+int contadorGas = 0;
+int contadorTemp = 0;
+int contadorHum = 0;
+
+// Recuperacion
+int contadorNormalGas = 0;
+int contadorNormalTemp = 0;
+int contadorNormalHum = 0;
+
+const int lecturasConfirmacion = 3;
+
+// ======================================
+// 7. CONTROL DE TIEMPOS
+// ======================================
+
+unsigned long tiempoAnterior = 0;
+unsigned long tiempoLCD = 0;
+
+const unsigned long intervaloLectura = 2000;
+const unsigned long intervaloLCD = 3000;
+
+int pagina = 0;
+
+// ======================================
+// 8. CONTROL DE LED Y BUZZER
+// ======================================
+
+void actualizarIndicadores() {
+
+  // Gases
+  digitalWrite(verdeGas, !alertaGas);
+  digitalWrite(rojoGas, alertaGas);
+
+  // Temperatura
+  digitalWrite(verdeTemp,
+    sensorDHTValido && !alertaTemp);
+
+  digitalWrite(rojoTemp,
+    sensorDHTValido && alertaTemp);
+
+  // Humedad
+  digitalWrite(verdeHum,
+    sensorDHTValido && !alertaHum);
+
+  digitalWrite(rojoHum,
+    sensorDHTValido && alertaHum);
+
+  // Buzzer general
+  if (alertaGas ||
+      (sensorDHTValido && (alertaTemp || alertaHum))) {
+
+    digitalWrite(buzzer, HIGH);
+
+  } else {
+
+    digitalWrite(buzzer, LOW);
+  }
+}
+
+// ======================================
+// 9. CONTROL DE GASES MQ-2
+// ======================================
+
+void controlarGas() {
+
+  if (!alertaGas) {
+
+    if (lecturaGas >= umbralGas) {
+      contadorGas++;
+    } else {
+      contadorGas = 0;
+    }
+
+    if (contadorGas >= lecturasConfirmacion) {
+
+      alertaGas = true;
+
+      contadorGas = 0;
+      contadorNormalGas = 0;
+    }
+
+  } else {
+
+    if (lecturaGas <= recuperacionGas) {
+      contadorNormalGas++;
+    } else {
+      contadorNormalGas = 0;
+    }
+
+    if (contadorNormalGas >= lecturasConfirmacion) {
+
+      alertaGas = false;
+
+      contadorNormalGas = 0;
+      contadorGas = 0;
+    }
+  }
+}
+
+// ======================================
+// 10. CONTROL DE TEMPERATURA
+// ======================================
+
+void controlarTemperatura() {
+
+  if (!alertaTemp) {
+
+    if (temperatura < tempMin ||
+        temperatura > tempMax) {
+
+      contadorTemp++;
+
+    } else {
+
+      contadorTemp = 0;
+    }
+
+    if (contadorTemp >= lecturasConfirmacion) {
+
+      alertaTemp = true;
+
+      contadorTemp = 0;
+      contadorNormalTemp = 0;
+    }
+
+  } else {
+
+    if (temperatura >= recuperacionTempMin &&
+        temperatura <= recuperacionTempMax) {
+
+      contadorNormalTemp++;
+
+    } else {
+
+      contadorNormalTemp = 0;
+    }
+
+    if (contadorNormalTemp >= lecturasConfirmacion) {
+
+      alertaTemp = false;
+
+      contadorNormalTemp = 0;
+      contadorTemp = 0;
+    }
+  }
+}
+
+// ======================================
+// 11. CONTROL DE HUMEDAD
+// ======================================
+
+void controlarHumedad() {
+
+  if (!alertaHum) {
+
+    if (humedad < humMin ||
+        humedad > humMax) {
+
+      contadorHum++;
+
+    } else {
+
+      contadorHum = 0;
+    }
+
+    if (contadorHum >= lecturasConfirmacion) {
+
+      alertaHum = true;
+
+      contadorHum = 0;
+      contadorNormalHum = 0;
+    }
+
+  } else {
+
+    if (humedad >= recuperacionHumMin &&
+        humedad <= recuperacionHumMax) {
+
+      contadorNormalHum++;
+
+    } else {
+
+      contadorNormalHum = 0;
+    }
+
+    if (contadorNormalHum >= lecturasConfirmacion) {
+
+      alertaHum = false;
+
+      contadorNormalHum = 0;
+      contadorHum = 0;
+    }
+  }
+}
+
+// ======================================
+// 12. MOSTRAR INFORMACION EN LCD
+// ======================================
+
+void mostrarLCD() {
+
+  lcd.clear();
+
+  // PAGINA 1: GASES Y TEMPERATURA
+
+  if (pagina == 0) {
+
+    lcd.setCursor(0, 0);
+
+    lcd.print("GAS:");
+    lcd.print(lecturaGas);
+
+    lcd.print(" ");
+
+    lcd.print(alertaGas ? "ALERTA" : "NORMAL");
+
+    lcd.setCursor(0, 1);
+
+    lcd.print("TEMP:");
+
+    if (sensorDHTValido) {
+
+      lcd.print(temperatura, 1);
+      lcd.print("C ");
+
+      lcd.print(alertaTemp ? "ALERTA" : "OK");
+
+    } else {
+
+      lcd.print("ERROR DHT22");
+    }
+  }
+
+  // PAGINA 2: HUMEDAD Y ESTADO GENERAL
+
+  else {
+
+    lcd.setCursor(0, 0);
+
+    lcd.print("HUM:");
+
+    if (sensorDHTValido) {
+
+      lcd.print(humedad, 1);
+      lcd.print("% ");
+
+      lcd.print(alertaHum ? "ALERTA" : "OK");
+
+    } else {
+
+      lcd.print("ERROR SENSOR");
+    }
+
+    lcd.setCursor(0, 1);
+
+    if (alertaGas || alertaTemp || alertaHum) {
+
+      lcd.print("ALERTA:");
+
+      if (alertaGas) lcd.print(" GAS");
+      if (alertaTemp) lcd.print(" TEMP");
+      if (alertaHum) lcd.print(" HUM");
+
+    } else if (!sensorDHTValido) {
+
+      lcd.print("ERROR DE SENSOR");
+
+    } else {
+
+      lcd.print("SISTEMA NORMAL");
+    }
+  }
+}
+
+// ======================================
+// 13. MONITOR SERIAL
+// ======================================
+
+void mostrarSerial() {
+
+  Serial.println("========================");
+
+  Serial.print("GAS MQ-2: ");
+  Serial.print(lecturaGas);
+
+  Serial.print(" | ESTADO: ");
+  Serial.println(alertaGas ? "ALERTA" : "NORMAL");
+
+  if (sensorDHTValido) {
+
+    Serial.print("TEMPERATURA: ");
+    Serial.print(temperatura);
+
+    Serial.print(" C | ESTADO: ");
+    Serial.println(alertaTemp ? "ALERTA" : "NORMAL");
+
+    Serial.print("HUMEDAD: ");
+    Serial.print(humedad);
+
+    Serial.print(" % | ESTADO: ");
+    Serial.println(alertaHum ? "ALERTA" : "NORMAL");
+
+  } else {
+
+    Serial.println("ERROR DE LECTURA DHT22");
+  }
+
+  if (alertaGas ||
+      (sensorDHTValido && (alertaTemp || alertaHum))) {
+
+    Serial.println("ALARMA SONORA: ACTIVADA");
+
+  } else {
+
+    Serial.println("ALARMA SONORA: DESACTIVADA");
+  }
+
+  Serial.println("========================");
+}
+
+// ======================================
+// 14. CONFIGURACION INICIAL
+// ======================================
+
+void setup() {
+
+  Serial.begin(9600);
+
+  // Iniciar DHT22
+  dht.begin();
+
+  // Configurar entradas y salidas
+  pinMode(PIN_GAS, INPUT);
+
+  pinMode(verdeGas, OUTPUT);
+  pinMode(rojoGas, OUTPUT);
+
+  pinMode(verdeTemp, OUTPUT);
+  pinMode(rojoTemp, OUTPUT);
+
+  pinMode(verdeHum, OUTPUT);
+  pinMode(rojoHum, OUTPUT);
+
+  pinMode(buzzer, OUTPUT);
+
+  // Apagar indicadores
+  digitalWrite(verdeGas, LOW);
+  digitalWrite(rojoGas, LOW);
+
+  digitalWrite(verdeTemp, LOW);
+  digitalWrite(rojoTemp, LOW);
+
+  digitalWrite(verdeHum, LOW);
+  digitalWrite(rojoHum, LOW);
+
+  digitalWrite(buzzer, LOW);
+
+  // Iniciar comunicacion I2C
+  Wire.begin();
+
+  // Iniciar LCD1602
+  lcd.init();
+  lcd.backlight();
+
+  lcd.clear();
+
+  lcd.setCursor(0, 0);
+  lcd.print("SISTEMA AMBIENTAL");
+
+  lcd.setCursor(0, 1);
+  lcd.print("INICIANDO...");
+
+  Serial.println("SISTEMA AMBIENTAL");
+  Serial.println("INICIALIZANDO...");
+
+  delay(2000);
+
+  lcd.clear();
+
+  tiempoAnterior = millis();
+  tiempoLCD = millis();
+}
+
+// ======================================
+// 15. PROGRAMA PRINCIPAL
+// ======================================
+
+void loop() {
+
+  // LECTURA DE SENSORES CADA 2 SEGUNDOS
+
+  if (millis() - tiempoAnterior >= intervaloLectura) {
+
+    tiempoAnterior = millis();
+
+    // Leer MQ-2
+    lecturaGas = analogRead(PIN_GAS);
+
+    // Leer DHT22
+    float nuevaTemperatura = dht.readTemperature();
+    float nuevaHumedad = dht.readHumidity();
+
+    // Comprobar lecturas
+    sensorDHTValido =
+      !isnan(nuevaTemperatura) &&
+      !isnan(nuevaHumedad);
+
+    // Controlar gases
+    controlarGas();
+
+    // Controlar temperatura y humedad
+    if (sensorDHTValido) {
+
+      temperatura = nuevaTemperatura;
+      humedad = nuevaHumedad;
+
+      controlarTemperatura();
+      controlarHumedad();
+    }
+
+    // Actualizar LED y buzzer
+    actualizarIndicadores();
+
+    // Mostrar informacion serial
+    mostrarSerial();
+  }
+
+  // ACTUALIZAR LCD CADA 3 SEGUNDOS
+
+  if (millis() - tiempoLCD >= intervaloLCD) {
+
+    tiempoLCD = millis();
+
+    mostrarLCD();
+
+    pagina++;
+
+    if (pagina > 1) {
+      pagina = 0;
+    }
+  }
+}
